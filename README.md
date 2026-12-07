@@ -42,9 +42,8 @@ from the board call that file.
 orca plugin install munkhdalai0302/ado-board
 ```
 
-The repo is private: ask for a GitHub invite first, and sign git in to GitHub (for example `gh auth login`
-then `gh auth setup-git`). Orca shows the access the plugin asks for and the command to re-run with
-`--approve <fingerprint>`. Update later with `orca plugin update ado-board`.
+The repo is public, so no GitHub invite or sign-in is needed. Orca shows the access the plugin asks for
+and the command to re-run with `--approve <fingerprint>`. Update later with `orca plugin update ado-board`.
 
 ## Needs
 
