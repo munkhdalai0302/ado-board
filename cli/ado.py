@@ -3,7 +3,7 @@
 
 Prints one compact line per item instead of the full JSON the azure-devops MCP returns,
 and enforces the team's work item policy (skill `azure-devops-workitems`) on every write.
-Auth: PAT in ADO_MCP_AUTH_TOKEN (same as the MCP). Stdlib only.
+Auth: PAT in ORCA_AZURE_DEVOPS_TOKEN (ADO_MCP_AUTH_TOKEN, the MCP's name, also works). Stdlib only.
 
 Reads : my, wi, kids, find, wiql, comments, sprint, check, pr list, pr show
 Writes: create, set, link, comment, rollup, support, pr-create     (all take --dry-run)
@@ -75,11 +75,14 @@ def _user_env(name):
         return None
 
 
+# First match wins. ORCA_AZURE_DEVOPS_TOKEN is the name the team uses; the others are the MCP's and az's.
+TOKEN_VARS = ("ORCA_AZURE_DEVOPS_TOKEN", "ADO_MCP_AUTH_TOKEN", "AZURE_DEVOPS_EXT_PAT")
+
+
 def _auth():
-    tok = (os.environ.get("ADO_MCP_AUTH_TOKEN") or os.environ.get("AZURE_DEVOPS_EXT_PAT")
-           or _user_env("ADO_MCP_AUTH_TOKEN"))
+    tok = next((v for n in TOKEN_VARS for v in (os.environ.get(n), _user_env(n)) if v), None)
     if not tok:
-        raise ApiError("no PAT: set ADO_MCP_AUTH_TOKEN")
+        raise ApiError("no PAT: set ORCA_AZURE_DEVOPS_TOKEN")
     return "Basic " + base64.b64encode((":" + tok).encode()).decode()
 
 
@@ -92,7 +95,11 @@ def call(method, url, body=None, ctype="application/json"):
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             raw = r.read()
-            return json.loads(raw) if raw else {}
+            try:
+                return json.loads(raw) if raw else {}
+            except ValueError:
+                # A rejected PAT gets an HTML sign-in page (203), not a 401.
+                raise ApiError("PAT rejected: check ORCA_AZURE_DEVOPS_TOKEN (expired, wrong org or missing scopes)")
     except urllib.error.HTTPError as e:
         try:
             msg = json.loads(e.read()).get("message", "")

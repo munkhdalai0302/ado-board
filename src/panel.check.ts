@@ -26,5 +26,5 @@ export default defineCheck({
     },
   },
   empty: { storage: { cache: { items: [], at: now, error: null } } },
-  noPat: { storage: { cache: { items: [], at: now, error: 'error: no PAT: set ADO_MCP_AUTH_TOKEN' } } },
+  noPat: { storage: { cache: { items: [], at: now, error: 'error: no PAT: set ORCA_AZURE_DEVOPS_TOKEN' } } },
 })
