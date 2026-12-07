@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "ado-board",
   "name": "ADO Board",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Azure DevOps (chinggis-systems) work items in Orca: your tasks, one-click worktree + agent start, Active/Resolved with the team policy enforced by the ado CLI.",
   "engines": {
     "orca": ">=1.4.259"
@@ -44,9 +44,9 @@
       {
         "key": "pythonCommand",
         "title": "Python command",
-        "description": "Command that runs Python 3 (the ado CLI is a Python script).",
+        "description": "Command that runs Python 3 (the ado CLI is a Python script). Leave empty to find it automatically: python3, python, then py -3.",
         "type": "string",
-        "default": "python"
+        "default": ""
       },
       {
         "key": "adoPath",

@@ -47,7 +47,9 @@ and the command to re-run with `--approve <fingerprint>`. Update later with `orc
 
 ## Needs
 
-- Python 3 (`python` on PATH, or set the command in Settings → Plugins → ADO Board).
+- Python 3. The board finds it by itself (`python3`, `python`, then `py -3`); if it is somewhere else, set
+  Settings → Plugins → ADO Board → Python command. Ubuntu: `sudo apt install python3`, Windows:
+  `winget install Python.Python.3.12`.
 - Your own PAT (Work Items read & write, Code read & write) in the user environment variable
   `ORCA_AZURE_DEVOPS_TOKEN` (`ADO_MCP_AUTH_TOKEN`, the Azure DevOps MCP's name, also works). The panel
   can also save one in the OS keyring, but only the environment variable reaches agents started from
