@@ -1,1 +1,76 @@
-# ado-board
+# ADO Board
+
+An Orca plugin for chinggis-systems Azure DevOps work items. None of it spends LLM tokens:
+the panel and status bar run plain code.
+
+- **Panel:** your Tasks, Bugs and Stories in the **current sprint only** (items left in past sprints
+  are moved by your agent when you ask, not here). Search by title or `#id`, filter by project.
+  New work is ordered like standard §1.12: a P1/P2 bug first, then the highest-priority **feature**, then the
+  story's own priority.
+  Three list layouts, chosen in Settings → Plugins → ADO Board or from the panel's options:
+  - **Focus first** (default): Active work as cards with Resolve / Agent, then new work by priority.
+  - **Next up:** the top-priority New task as a card: type the branch name and press Start.
+  - **By story:** new work grouped under its story.
+- **Start a task:** one press sets the task Active, creates a worktree on the policy branch
+  (`feature/|bugfix/|hotfix/<name>`) and starts Claude Code or Codex. The agent gets a prompt with
+  the task, its parent story, `AB#<id>` and the `ado pr-create` command.
+- **Resolve:** you type your confirmed hours (split with tasks that were Active at the same time),
+  the build version and the Token the agents really spent. The plugin sets Resolved with
+  `--from-engineer`, and `ado` rolls the Token up to the story, feature and epic. It never sets Closed.
+- **Hours, always visible:** every task shows Original Estimate, Remaining and Completed (standard §4.5). Start
+  takes your expected hours (Remaining follows the estimate), Finish takes your net hours (Remaining becomes 0),
+  and a resolved task shows them read-only. All of them are the engineer's own hours, saved with `--from-engineer`.
+- **Finish after a merge:** a merged PR resolves the task by itself, so a Resolved task that still misses its
+  hours, build or Token opens to the same Finish fields (only the missing ones). Saving leaves the state alone.
+- **Story done:** when all tasks of a story are done, the story view offers *Mark story Resolved* (§6.6: you
+  resolve it by hand once every acceptance criterion is met). The engineer only sets Resolved; the PM decides Closed.
+- **Needs attention:** the personal dashboard blocks that must stay empty (no hours, no build, no PR, no Token,
+  over 10 h in a day, story without tasks, story ready to resolve, effort or Token sums that differ), from
+  `ado check`. It runs after each refresh, on its own, and never delays the list.
+- **Status bar:** shows `ADO <n> active · <m> new` and turns amber above 3 Active **stories**
+  (standard v0.6.0: Active tasks are unlimited). Press it to refresh.
+
+Every ADO read and write goes through the `ado` CLI (`cli/ado.py`), which enforces the team's work
+item policy (empire.wiki `Work item стандарт` v0.6.0). The plugin adds no rules of its own except the
+branch check (wiki version control: `feature|bugfix|hotfix/<name>`, and bug, change, bugfix are not allowed as
+words in the name). The CLI ships inside the plugin and is written to `~/.ado-board/ado.py`; agents started
+from the board call that file.
+
+## Install
+
+```
+orca plugin install munkhdalai0302/ado-board
+```
+
+The repo is private: ask for a GitHub invite first, and sign git in to GitHub (for example `gh auth login`
+then `gh auth setup-git`). Orca shows the access the plugin asks for and the command to re-run with
+`--approve <fingerprint>`. Update later with `orca plugin update ado-board`.
+
+## Needs
+
+- Python 3 (`python` on PATH, or set the command in Settings → Plugins → ADO Board).
+- Your own PAT (Work Items read & write, Code read & write) in the user environment variable
+  `ADO_MCP_AUTH_TOKEN`. The panel can also save one in the OS keyring, but only the environment
+  variable reaches agents started from the board.
+- Optional `ado` shim for your own terminal (Git Bash), `~/bin/ado`:
+  `exec python -I "$HOME/.ado-board/ado.py" "$@"`
+
+## Develop
+
+```
+orca plugin test . --json     # worker + panel tests, fake CLI
+orca plugin check . --json    # renders the board / empty / noPat scenarios
+orca plugin dev watch . --check --json
+```
+
+## Release
+
+`cli/ado.py` is the source of truth. After changing it:
+
+```
+python -I scripts/embed_cli.py           # regenerate src/adoSource.ts
+python -I scripts/embed_cli.py --check   # must print ok before a commit
+```
+
+Bump `version` in `orca-plugin.json`, commit, tag `vX.Y.Z` and push the tag: `orca plugin install`
+and `update` pick the newest version tag.
