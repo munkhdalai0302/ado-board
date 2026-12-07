@@ -55,7 +55,7 @@ test('refresh caches my items and updates the status bar', async () => {
 
 test('a CLI refusal becomes the cached error, keeping the old items', async () => {
   const calls: string[][] = []
-  main.__setRunner(fakeAdo(calls, { my: { code: 1, out: 'error: no PAT: set ADO_MCP_AUTH_TOKEN' } }))
+  main.__setRunner(fakeAdo(calls, { my: { code: 1, out: 'error: no PAT: set ORCA_AZURE_DEVOPS_TOKEN' } }))
   const host = mockHost({ storage: { cache: { items: [task], at: 1, error: null } }, results: { 'statusBar.update': { ok: true } } })
   const worker = await mountWorker(main, { host, hooks: ['workspace.create.before'], commands: ['ado-board.refresh'] })
   const r = await worker.request('ado.refresh')

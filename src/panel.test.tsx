@@ -338,13 +338,15 @@ test('a branch name with a banned word is flagged before Start', async () => {
   await view.unmount()
 })
 
-test('shows the token form when the CLI has no PAT', async () => {
-  const host = mockHost({
-    storage: { cache: { items: [], at: Date.now(), error: 'error: no PAT: set ADO_MCP_AUTH_TOKEN' } },
-    requests: { 'ado.refresh': () => ({ ok: false, message: 'no PAT' }) },
+for (const error of ['error: no PAT: set ORCA_AZURE_DEVOPS_TOKEN', 'error: PAT rejected: check ORCA_AZURE_DEVOPS_TOKEN (expired, wrong org or missing scopes)']) {
+  test(`shows the token form for "${error.slice(7, 19)}"`, async () => {
+    const host = mockHost({
+      storage: { cache: { items: [], at: Date.now(), error } },
+      requests: { 'ado.refresh': () => ({ ok: false, message: error }) },
+    })
+    const view = await mount(panel, { host })
+    assert.ok(view.find({ label: 'Personal access token' }))
+    assert.deepEqual(view.errors, [])
+    await view.unmount()
   })
-  const view = await mount(panel, { host })
-  assert.ok(view.find({ label: 'Personal access token' }))
-  assert.deepEqual(view.errors, [])
-  await view.unmount()
-})
+}

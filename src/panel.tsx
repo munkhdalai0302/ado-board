@@ -273,11 +273,11 @@ function Notice() {
 
 function PatForm() {
   return (
-    <Callout tone="warning" title="No ADO personal access token" icon="warning">
+    <Callout tone="warning" title="ADO personal access token missing or rejected" icon="warning">
       <Stack gap="sm">
         <Text size="sm">
-          ADO_MCP_AUTH_TOKEN is not set. A token saved here is encrypted in the OS keyring, but only the environment variable
-          reaches agents started from the board.
+          Set ORCA_AZURE_DEVOPS_TOKEN as a user environment variable and restart Orca. A token saved here is encrypted in the OS
+          keyring and is used only while that variable is not set; agents started from the board see only the variable.
         </Text>
         <Input label="Personal access token" type="password" value={read(pat)} onChange={(v) => set(pat, v)} />
         <Button
@@ -603,8 +603,8 @@ function ItemList() {
       <Header sprint={sprint} active={all.filter((i) => isWork(i) && isOpen(i)).length} />
       {read(busy) ? <Spinner label={read(busy) ?? ''} /> : null}
       <Notice />
-      {c.error && /no PAT/i.test(c.error) ? <PatForm /> : null}
-      {c.error && !/no PAT/i.test(c.error) ? (
+      {c.error && /no PAT|PAT rejected/i.test(c.error) ? <PatForm /> : null}
+      {c.error && !/no PAT|PAT rejected/i.test(c.error) ? (
         <Callout tone="danger" icon="warning" title="ADO error">
           <Text size="sm">{c.error}</Text>
         </Callout>

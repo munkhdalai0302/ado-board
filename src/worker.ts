@@ -50,9 +50,9 @@ const execRunner: Runner = async (args, orca) => {
   const python = await settingStr(orca, 'pythonCommand', 'python')
   const ado = await adoPath(orca)
   const env: NodeJS.ProcessEnv = { ...process.env, PYTHONUTF8: '1' }
-  if (!env.ADO_MCP_AUTH_TOKEN) {
+  if (!env.ORCA_AZURE_DEVOPS_TOKEN && !env.ADO_MCP_AUTH_TOKEN) {
     const pat = await orca.secrets.get('pat')
-    if (pat) env.ADO_MCP_AUTH_TOKEN = pat
+    if (pat) env.ORCA_AZURE_DEVOPS_TOKEN = pat
   }
   return new Promise((resolve) => {
     execFile(python, ['-I', ado, ...args], { env, timeout: 90_000, maxBuffer: 8 << 20, windowsHide: true },

@@ -49,8 +49,9 @@ and the command to re-run with `--approve <fingerprint>`. Update later with `orc
 
 - Python 3 (`python` on PATH, or set the command in Settings → Plugins → ADO Board).
 - Your own PAT (Work Items read & write, Code read & write) in the user environment variable
-  `ADO_MCP_AUTH_TOKEN`. The panel can also save one in the OS keyring, but only the environment
-  variable reaches agents started from the board.
+  `ORCA_AZURE_DEVOPS_TOKEN` (`ADO_MCP_AUTH_TOKEN`, the Azure DevOps MCP's name, also works). The panel
+  can also save one in the OS keyring, but only the environment variable reaches agents started from
+  the board. Restart Orca after setting it.
 - Optional `ado` shim for your own terminal (Git Bash), `~/bin/ado`:
   `exec python -I "$HOME/.ado-board/ado.py" "$@"`
 

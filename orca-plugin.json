@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "ado-board",
   "name": "ADO Board",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Azure DevOps (chinggis-systems) work items in Orca: your tasks, one-click worktree + agent start, Active/Resolved with the team policy enforced by the ado CLI.",
   "engines": {
     "orca": ">=1.4.259"
