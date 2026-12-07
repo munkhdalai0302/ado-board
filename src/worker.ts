@@ -45,9 +45,55 @@ async function adoPath(orca: OrcaWorkerApi): Promise<string> {
   return custom || bundledAdo()
 }
 
+/** A Python 3 command: the program plus the arguments that come before `-I` (e.g. `py -3`). */
+export type Python = { cmd: string; pre: string[] }
+
+/** Tried in order when the pythonCommand setting is empty. Ubuntu and macOS only have `python3`; on Windows
+ *  `python` may be the Microsoft Store stub, which the probe rejects, and `py -3` is the launcher. */
+export const PYTHON_CANDIDATES: Record<'win32' | 'other', Python[]> = {
+  win32: [{ cmd: 'python', pre: [] }, { cmd: 'py', pre: ['-3'] }, { cmd: 'python3', pre: [] }],
+  other: [{ cmd: 'python3', pre: [] }, { cmd: 'python', pre: [] }],
+}
+
+export const NO_PYTHON =
+  'error: Python 3 not found (tried python3, python, py -3). Install it (Windows: winget install Python.Python.3.12; ' +
+  'Ubuntu: sudo apt install python3; macOS: brew install python) and restart Orca, or set Settings > Plugins > ADO Board > Python command.'
+
+/** True when `python ...pre -c ...` runs and is Python 3. Tests swap it. */
+export let probePython = (p: Python): Promise<boolean> =>
+  new Promise((resolve) => {
+    execFile(p.cmd, [...p.pre, '-c', 'import sys; print(sys.version_info[0])'], { timeout: 15_000, windowsHide: true },
+      (err, stdout) => resolve(!err && String(stdout).trim() === '3'))
+  })
+export function __setProbe(f: ((p: Python) => Promise<boolean>) | null, platform?: 'win32' | 'other'): void {
+  if (f) probePython = f
+  if (platform) pythonPlatform = platform
+  found = null
+}
+let pythonPlatform: 'win32' | 'other' = process.platform === 'win32' ? 'win32' : 'other'
+let found: Python | null = null
+
+/** The pythonCommand setting as given, else the first candidate that is Python 3 (cached once found). */
+export async function findPython(orca: OrcaWorkerApi): Promise<Python | null> {
+  const custom = await settingStr(orca, 'pythonCommand', '')
+  if (custom) return { cmd: custom, pre: [] }
+  if (found) return found
+  for (const p of PYTHON_CANDIDATES[pythonPlatform]) {
+    if (await probePython(p)) return (found = p)
+  }
+  return null
+}
+
+/** How a shell calls the CLI, for the agent prompt: `python3 -I "/home/x/.ado-board/ado.py"`. */
+function shellCmd(p: Python | null, ado: string): string {
+  const cmd = p ? (/\s/.test(p.cmd) ? `"${p.cmd}"` : p.cmd) : 'python3'
+  return [cmd, ...(p?.pre ?? []), '-I', `"${ado}"`].join(' ')
+}
+
 /** Runs `python -I ado.py <args>` with the PAT from the environment or the plugin's secrets. */
 const execRunner: Runner = async (args, orca) => {
-  const python = await settingStr(orca, 'pythonCommand', 'python')
+  const python = await findPython(orca)
+  if (!python) return { code: 1, out: NO_PYTHON }
   const ado = await adoPath(orca)
   const env: NodeJS.ProcessEnv = { ...process.env, PYTHONUTF8: '1' }
   if (!env.ORCA_AZURE_DEVOPS_TOKEN && !env.ADO_MCP_AUTH_TOKEN) {
@@ -55,7 +101,7 @@ const execRunner: Runner = async (args, orca) => {
     if (pat) env.ORCA_AZURE_DEVOPS_TOKEN = pat
   }
   return new Promise((resolve) => {
-    execFile(python, ['-I', ado, ...args], { env, timeout: 90_000, maxBuffer: 8 << 20, windowsHide: true },
+    execFile(python.cmd, [...python.pre, '-I', ado, ...args], { env, timeout: 90_000, maxBuffer: 8 << 20, windowsHide: true },
       (err, stdout, stderr) => {
         const code = err ? (typeof (err as { code?: unknown }).code === 'number' ? (err as { code: number }).code : 1) : 0
         const out = String(stdout || '').trim() || String(stderr || '').trim() || (err ? String(err.message) : '')
@@ -345,7 +391,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         name,
         baseBranch: base && base.trim() ? base.trim() : undefined,
         agent: agentId,
-        prompt: buildPrompt(d, br, `${await settingStr(orca, 'pythonCommand', 'python')} -I "${await adoPath(orca)}"`),
+        prompt: buildPrompt(d, br, shellCmd(await findPython(orca), await adoPath(orca))),
         open: true,
       })
       workspaceId = res.workspaceId

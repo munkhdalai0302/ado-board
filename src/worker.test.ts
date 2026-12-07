@@ -11,6 +11,9 @@ const task: Item = {
 const detail: Detail = { ...task, activity: 'Frontend кодчилол', desc: 'тайлбар',
   parent: { id: 100, type: 'User Story', title: 'db: бараа - ангилал - жагсаах', state: 'Active', sp: 2 } }
 
+// No real Python here: only `python` "is Python 3", as on a Windows box without the launcher.
+main.__setProbe(async (p) => p.cmd === 'python', 'other')
+
 const wsList = (branch: string) => ({
   workspaces: [{ id: 'ws1', kind: 'worktree', name: 'category-menu', path: 'C:/r/w', branch, hostId: 'local' }],
   truncated: false,
@@ -296,4 +299,45 @@ test('status bar warns on more than 3 Active stories, not on many Active tasks',
   }
   assert.equal(await toneFor(manyTasks), 'accent')
   assert.equal(await toneFor([...manyTasks, story(11), story(12), story(13), story(14)]), 'warning')
+})
+
+/** findPython reads only the pythonCommand setting. */
+const fakeSettings = (v: Record<string, string>) => ({ settings: { get: async (k: string) => v[k] } })
+
+test('python: finds python3 first on Linux and macOS, and caches it', async () => {
+  const tried: string[] = []
+  main.__setProbe(async (p) => (tried.push([p.cmd, ...p.pre].join(' ')), p.cmd === 'python3'), 'other')
+  const orca = fakeSettings({})
+  assert.deepEqual(await main.findPython(orca as never), { cmd: 'python3', pre: [] })
+  await main.findPython(orca as never)
+  assert.deepEqual(tried, ['python3'])
+})
+
+test('python: on Windows skips the Store stub and uses the py -3 launcher', async () => {
+  const tried: string[] = []
+  main.__setProbe(async (p) => (tried.push([p.cmd, ...p.pre].join(' ')), p.cmd === 'py'), 'win32')
+  const orca = fakeSettings({})
+  assert.deepEqual(await main.findPython(orca as never), { cmd: 'py', pre: ['-3'] })
+  assert.deepEqual(tried, ['python', 'py -3'])
+})
+
+test('python: the setting wins without probing', async () => {
+  let probed = false
+  main.__setProbe(async () => ((probed = true), false), 'other')
+  const orca = fakeSettings({ pythonCommand: '/opt/py312/bin/python3' })
+  assert.deepEqual(await main.findPython(orca as never), { cmd: '/opt/py312/bin/python3', pre: [] })
+  assert.equal(probed, false)
+})
+
+test('python: none found -> refresh caches the install hint instead of a spawn error', async () => {
+  main.__setProbe(async () => false, 'other')
+  main.__setRunner(null)
+  const host = mockHost({ results: { 'statusBar.update': { ok: true } } })
+  const worker = await mountWorker(main, { host, hooks: ['workspace.create.before'], commands: ['ado-board.refresh'] })
+  const r = await worker.request('ado.refresh')
+  assert.equal(r.ok, false)
+  const cache = host.data().storage.cache as { error: string | null }
+  assert.equal(cache.error, main.NO_PYTHON)
+  await worker.deactivate()
+  main.__setProbe(async (p) => p.cmd === 'python', 'other')
 })
