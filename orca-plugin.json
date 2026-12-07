@@ -1,0 +1,94 @@
+{
+  "manifestVersion": 2,
+  "id": "ado-board",
+  "name": "ADO Board",
+  "version": "0.3.0",
+  "description": "Azure DevOps (chinggis-systems) work items in Orca: your tasks, one-click worktree + agent start, Active/Resolved with the team policy enforced by the ado CLI.",
+  "engines": {
+    "orca": ">=1.4.259"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "ado-board",
+        "title": "ADO Board",
+        "icon": "layers",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "commands": [
+      {
+        "id": "ado-board.refresh",
+        "title": "ADO: refresh my work"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "ado-active",
+        "text": "ADO",
+        "icon": "layers",
+        "tooltip": "ADO Board: active work (click to refresh)",
+        "command": "ado-board.refresh"
+      }
+    ],
+    "hooks": [
+      {
+        "event": "workspace.create.before"
+      }
+    ],
+    "settings": [
+      {
+        "key": "pythonCommand",
+        "title": "Python command",
+        "description": "Command that runs Python 3 (the ado CLI is a Python script).",
+        "type": "string",
+        "default": "python"
+      },
+      {
+        "key": "adoPath",
+        "title": "ado CLI path",
+        "description": "Path to your own ado.py. Empty = the copy shipped with this plugin (~/.ado-board/ado.py).",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "listLayout",
+        "title": "List layout",
+        "description": "How the board lists your current-sprint work. Also switchable from the panel's options.",
+        "type": "string",
+        "default": "focus",
+        "enum": ["focus", "next", "stories"],
+        "enumLabels": ["Focus first: Active cards, then next work", "Next up: suggested task to start, then Active", "By story: next work grouped under its story"]
+      },
+      {
+        "key": "agent",
+        "title": "Default agent",
+        "type": "string",
+        "default": "claude",
+        "enum": ["claude", "codex"],
+        "enumLabels": ["Claude Code", "Codex"]
+      },
+      {
+        "key": "refreshMinutes",
+        "title": "Refresh every (minutes)",
+        "description": "How often the status bar count refreshes. 0 = only by hand.",
+        "type": "integer",
+        "default": 10,
+        "minimum": 0,
+        "maximum": 120
+      }
+    ]
+  },
+  "capabilities": [
+    { "kind": "storage:own" },
+    { "kind": "settings:own" },
+    { "kind": "secrets:own" },
+    { "kind": "workspace:read" },
+    { "kind": "workspace:create" },
+    { "kind": "agent:launch" }
+  ]
+}
