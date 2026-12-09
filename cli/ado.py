@@ -1277,8 +1277,15 @@ def cmd_pr_create(a):
         raise Refused(f"#{a.task} already has a PR (one task = one PR). If this is a follow-up for the same task, pass --allow-second-pr")
     project = a.project or tf["System.TeamProject"]
     repo = find_repo(project, a.repo)
-    target = a.target or repo.get("defaultBranch", "refs/heads/main")
-    body = {"sourceRefName": "refs/heads/" + br, "targetRefName": target if target.startswith("refs/") else "refs/heads/" + target,
+    # Feature work goes to dev. A repo's default branch can be main (ecommerce-frontend: main is prod), so it is never the
+    # default here, and main/master only with --allow-main, which is passed only when the user asked for that target.
+    target = a.target or "dev"
+    target = target if target.startswith("refs/") else "refs/heads/" + target
+    if target in ("refs/heads/main", "refs/heads/master") and not a.allow_main:
+        raise Refused(f"target {target.replace('refs/heads/', '')} is prod: PRs go to dev. Only when the user asked for this target, pass --allow-main")
+    if not call("GET", f"/{q(project)}/_apis/git/repositories/{repo['id']}/refs?filter={q(target[len('refs/'):])}&{API}").get("value"):
+        raise Refused(f"[{repo['name']}] has no branch {target.replace('refs/heads/', '')}: pass --target with the branch the PR goes to")
+    body = {"sourceRefName": "refs/heads/" + br, "targetRefName": target,
             "title": a.title, "description": a.desc or "", "isDraft": a.draft, "workItemRefs": [{"id": str(a.task)}]}
     if a.dry_run:
         print(f"dry-run ok PR [{repo['name']}] {br} -> {body['targetRefName'].replace('refs/heads/', '')} AB#{a.task} \"{a.title}\"")
@@ -1434,7 +1441,8 @@ def main():
     p = sp.add_parser("pr-create", help="create a PR linked to exactly one task (policy-checked)")
     p.add_argument("--repo", required=True)
     p.add_argument("--source", required=True, help="feature/<name> | bugfix/<name> | hotfix/<name>")
-    p.add_argument("--target", help="default: the repo's default branch")
+    p.add_argument("--target", help="default: dev (never the repo's default branch, which may be prod)")
+    p.add_argument("--allow-main", action="store_true", help="allow main/master as the target: only when the user asked for it")
     p.add_argument("--title", required=True)
     p.add_argument("--task", type=int, required=True)
     p.add_argument("--desc")
