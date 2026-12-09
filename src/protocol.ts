@@ -76,6 +76,13 @@ export type Check = {
 export type Checks = { items: Check[]; at: number; error: string | null }
 export const CHECKS_KEY = 'checks'
 
+/** `ado today`: my Completed Work on tasks/bugs resolved today and the SP of my stories Resolved today. */
+export type Today = { day: string; hours: number; sp: number; tasks: number[]; stories: number[]; at: number; error: string | null }
+export const TODAY_KEY = 'today'
+/** yyyy-mm-dd of this machine's local day, the day `ado today` counts. */
+export const localDay = (d = new Date()): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
 /** Wiki version control: a branch name describes the content; these are banned as whole words. Same rule as ado pr-create. */
 export const BRANCH_BAD = /(^|[-._])(bug|change|bugfix|засвар|өөрчлөлт|алдаа)([-._]|$)/
 

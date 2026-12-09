@@ -5,7 +5,7 @@ Prints one compact line per item instead of the full JSON the azure-devops MCP r
 and enforces the team's work item policy (skill `azure-devops-workitems`) on every write.
 Auth: PAT in ORCA_AZURE_DEVOPS_TOKEN (ADO_MCP_AUTH_TOKEN, the MCP's name, also works). Stdlib only.
 
-Reads : my, wi, kids, find, wiql, comments, sprint, check, pr list, pr show
+Reads : my, wi, kids, find, wiql, comments, sprint, check, today, pr list, pr show
 Writes: create, set, link, comment, rollup, support, pr-create     (all take --dry-run)
 Run `ado <command> -h` for options. Exit codes: 0 ok, 1 ADO/API error, 2 refused by policy.
 """
@@ -1126,6 +1126,39 @@ def cmd_check(a):
             print(f"  {head}" + (f"  · {x['detail']}" if x["detail"] else ""))
 
 
+def cmd_today(a):
+    """Today's Completed Work (my tasks and bugs resolved today) and burned SP (my stories in Resolved, resolved today).
+    The day is this machine's local day; WIQL dates follow the profile's time zone, so the query takes a day on each side."""
+    d = datetime.date.fromisoformat(a.day) if a.day else datetime.date.today()
+    day = d.isoformat()
+    lo, hi = (d - datetime.timedelta(days=1)).isoformat(), (d + datetime.timedelta(days=2)).isoformat()
+    me_since = (f"[System.AssignedTo] = @Me AND [Microsoft.VSTS.Common.ResolvedDate] >= '{lo}' "
+                f"AND [Microsoft.VSTS.Common.ResolvedDate] < '{hi}'")
+    work = wiql(f"SELECT [System.Id] FROM WorkItems WHERE {me_since} AND [System.WorkItemType] IN ('Task','Bug')", top=200)
+    stories = wiql(f"SELECT [System.Id] FROM WorkItems WHERE {me_since} AND [System.WorkItemType] = 'User Story' "
+                   "AND [System.State] = 'Resolved'", top=200)
+    rd = "Microsoft.VSTS.Common.ResolvedDate"
+    hours = sp = 0.0
+    tasks, done = [], []
+    for it in get_items(work, [F["completed"], rd]) if work else []:
+        f = it["fields"]
+        if f.get(rd) and _local_day(f[rd]) == day:
+            hours += float(f.get(F["completed"]) or 0)
+            tasks.append(it["id"])
+    for it in get_items(stories, [F["sp"], rd]) if stories else []:
+        f = it["fields"]
+        if f.get(rd) and _local_day(f[rd]) == day:
+            sp += float(f.get(F["sp"]) or 0)
+            done.append(it["id"])
+    out = {"day": day, "hours": round(hours, 2), "tasks": tasks, "sp": sp, "stories": done}
+    if a.json:
+        dump(out)
+        return
+    print(f"{day}: {num(out['hours'])} h Completed Work ({len(tasks)} tasks/bugs resolved)"
+          + (" - over 10 h, split overlapping tasks" if hours > 10 else "")
+          + f" · {num(sp)} SP burned ({len(done)} stories Resolved)")
+
+
 def cmd_support(a):
     """Wiki "Support" / §6.5: a Resolved Support task under the helped person's story, with the helper's hours."""
     if not a.from_engineer:
@@ -1310,6 +1343,11 @@ def main():
     p.add_argument("--days", type=int, default=30, help="resolved/closed in the last N days (default 30)")
     p.add_argument("--json", action="store_true", help="JSON for tools (Orca ADO Board)")
     p.set_defaults(fn=cmd_check)
+
+    p = sp.add_parser("today", help="today's Completed Work and burned SP (stories Resolved today), read-only")
+    p.add_argument("--day", help="another day, yyyy-mm-dd")
+    p.add_argument("--json", action="store_true", help="JSON for tools (Orca ADO Board)")
+    p.set_defaults(fn=cmd_today)
 
     p = sp.add_parser("create", help="create task|bug|story|feature (policy-checked)")
     p.add_argument("type", choices=["task", "bug", "story", "feature", "epic"])

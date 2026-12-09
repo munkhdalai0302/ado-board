@@ -99,7 +99,7 @@ test('start: refuses a bad branch before touching ADO', async () => {
     const r = await worker.request('ado.start', { id: 101, projectId: 'p', branch, agent: 'claude' })
     assert.equal(r.ok, false, branch)
   }
-  assert.equal(calls.filter((c) => c[0] !== 'my' && c[0] !== 'check').length, 0)
+  assert.equal(calls.filter((c) => c[0] !== 'my' && c[0] !== 'check' && c[0] !== 'today').length, 0)
   // Banned as whole words only: a name that merely contains the letters is fine.
   assert.ok(!BRANCH_BAD.test('exchange-rate-list') && !BRANCH_BAD.test('debug-panel'))
   assert.ok(BRANCH_BAD.test('category-bug') && BRANCH_BAD.test('change.list'))
@@ -340,4 +340,35 @@ test('python: none found -> refresh caches the install hint instead of a spawn e
   assert.equal(cache.error, main.NO_PYTHON)
   await worker.deactivate()
   main.__setProbe(async (p) => p.cmd === 'python', 'other')
+})
+
+test('refresh then runs ado today and stores the hours and burned SP for the header', async () => {
+  const calls: string[][] = []
+  const day = { day: '2026-12-09', hours: 3.5, tasks: [7, 8], sp: 2, stories: [5] }
+  main.__setRunner(fakeAdo(calls, { today: { code: 0, out: JSON.stringify(day) } }))
+  const host = mockHost({ results: { 'statusBar.update': { ok: true } } })
+  const worker = await mountWorker(main, { host, hooks: ['workspace.create.before'], commands: ['ado-board.refresh'] })
+  await worker.request('ado.refresh')
+  for (let n = 0; n < 50 && !host.data().storage.today; n++) await new Promise((r) => setTimeout(r, 5))
+  const t = host.data().storage.today as Record<string, unknown>
+  assert.equal(t.hours, 3.5)
+  assert.equal(t.sp, 2)
+  assert.equal(t.error, null)
+  assert.ok(calls.some((c) => c.join(' ') === 'today --json'))
+  await worker.deactivate()
+  main.__setRunner(null)
+})
+
+test('a failing ado today keeps the old numbers and records the error', async () => {
+  main.__setRunner(fakeAdo([], { today: { code: 1, out: 'error: HTTP 500: boom' } }))
+  const old = { day: '2026-12-08', hours: 8, tasks: [], sp: 1, stories: [], at: 1, error: null }
+  const host = mockHost({ storage: { today: old }, results: { 'statusBar.update': { ok: true } } })
+  const worker = await mountWorker(main, { host, hooks: ['workspace.create.before'], commands: ['ado-board.refresh'] })
+  await worker.request('ado.refresh')
+  for (let n = 0; n < 50 && !(host.data().storage.today as { error: unknown }).error; n++) await new Promise((r) => setTimeout(r, 5))
+  const t = host.data().storage.today as Record<string, unknown>
+  assert.equal(t.hours, 8)
+  assert.match(String(t.error), /HTTP 500/)
+  await worker.deactivate()
+  main.__setRunner(null)
 })

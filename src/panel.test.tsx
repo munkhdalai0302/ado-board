@@ -350,3 +350,26 @@ for (const error of ['error: no PAT: set ORCA_AZURE_DEVOPS_TOKEN', 'error: PAT r
     await view.unmount()
   })
 }
+
+test('the header shows the Completed Work and burned SP, warns over 10 h, hides a stale day', async () => {
+  const { localDay } = await import('./protocol')
+  const base = { tasks: [], stories: [], at: Date.now(), error: null }
+  const cases: [Record<string, unknown>, string | null][] = [
+    [{ ...base, day: localDay(), hours: 3.5, sp: 2 }, 'Today 3.5 h · 2 SP'],
+    [{ ...base, day: localDay(), hours: 10.5, sp: 0 }, 'Today 10.5 h · 0 SP'],
+    [{ ...base, day: '2000-01-01', hours: 4, sp: 1 }, null],
+    [{ ...base, day: localDay(), hours: 4, sp: 1, error: 'HTTP 500' }, null],
+  ]
+  for (const [today, text] of cases) {
+    const host = mockHost({
+      storage: { cache: { items: [item(1, 'Active')], at: Date.now(), error: null }, today: today as never },
+      settings: { listLayout: 'focus' },
+      requests: { 'ado.refresh': () => ({ ok: true, message: '' }) },
+    })
+    const view = await mount(panel, { host })
+    const badge = view.findAll({ type: 'Badge' }).find((b) => /^Today /.test(b.text ?? ''))
+    assert.equal(badge?.text ?? null, text)
+    if (text && /10\.5/.test(text)) assert.equal(badge?.props.tone, 'warning')
+    await view.unmount()
+  }
+})
