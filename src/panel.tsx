@@ -33,7 +33,7 @@ import {
   type PanelContext,
   type Tone,
 } from 'orca'
-import { BRANCH_BAD, CACHE_KEY, CHECKS_KEY, type Cache, type Check, type Checks, type Detail, type Item, type ProjectOption, type Result } from './protocol'
+import { BRANCH_BAD, CACHE_KEY, CHECKS_KEY, TODAY_KEY, localDay, type Cache, type Check, type Checks, type Detail, type Item, type ProjectOption, type Result, type Today } from './protocol'
 
 export type Layout = 'focus' | 'next' | 'stories'
 const LAYOUTS: { value: Layout; label: string }[] = [
@@ -45,6 +45,8 @@ const LAYOUTS: { value: Layout; label: string }[] = [
 const cache = atom<Cache | null>(CACHE_KEY, null, { persist: 'storage' })
 /** `ado check`: the personal dashboard blocks, written by the worker after each refresh. */
 const checks = atom<Checks | null>(CHECKS_KEY, null, { persist: 'storage' })
+/** `ado today`, written by the worker after each refresh. */
+const today = atom<Today | null>(TODAY_KEY, null, { persist: 'storage' })
 const layout = atom<Layout>('focus')
 const showOptions = atom('showOptions', false, { persist: 'plugin' })
 const projectFilter = atom('projectFilter', 'all', { persist: 'plugin' })
@@ -252,6 +254,7 @@ function Header({ sprint, active }: { sprint: string; active: number }) {
         <Heading level={2}>ADO</Heading>
         {sprint ? <Badge>{sprint}</Badge> : null}
         <Badge tone={active ? 'accent' : 'neutral'}>{`${active} active`}</Badge>
+        <TodayBadge />
       </Row>
       <Row gap="xs" align="center">
         {c?.at ? <RelativeTime at={c.at} format="short" muted /> : null}
@@ -259,6 +262,14 @@ function Header({ sprint, active }: { sprint: string; active: number }) {
       </Row>
     </Row>
   )
+}
+
+/** Today's Completed Work and burned SP; hidden until `ado today` answered for this local day. Over 10 h is a red flag (§4.5). */
+export function TodayBadge() {
+  const t = read(today)
+  if (!t || t.error || t.day !== localDay()) return null
+  const h = Math.round(t.hours * 100) / 100
+  return <Badge tone={h > 10 ? 'warning' : 'neutral'}>{`Today ${h} h · ${t.sp} SP`}</Badge>
 }
 
 function Notice() {

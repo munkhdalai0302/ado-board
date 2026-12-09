@@ -1,6 +1,7 @@
 // `orca plugin check` renders the panel once per scenario with the worker on a fresh host.
 // The worker's refresh would call the real ado CLI, so scenarios seed a fresh cache.
 import { defineCheck } from 'orca/testing'
+import { localDay } from './protocol'
 
 const now = Date.now()
 const item = (id: number, state: string, title: string, type = 'Task') => ({
@@ -23,6 +24,7 @@ export default defineCheck({
         at: now,
         error: null,
       },
+      today: { day: localDay(), hours: 3.5, sp: 2, tasks: [60676], stories: [], at: now, error: null },
     },
   },
   empty: { storage: { cache: { items: [], at: now, error: null } } },

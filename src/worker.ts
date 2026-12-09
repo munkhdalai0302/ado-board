@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ADO_SOURCE } from './adoSource'
-import { BRANCH_BAD, CACHE_KEY, CHECKS_KEY, type Cache, type Check, type Checks, type Detail, type Item, type Result } from './protocol'
+import { BRANCH_BAD, CACHE_KEY, CHECKS_KEY, TODAY_KEY, type Cache, type Check, type Checks, type Detail, type Item, type Result, type Today } from './protocol'
 
 export type AdoRun = { code: number; out: string }
 export type Runner = (args: string[], orca: OrcaWorkerApi) => Promise<AdoRun>
@@ -205,6 +205,21 @@ export default function activate(orca: OrcaWorkerApi): void {
     })
   }
 
+  /** `ado today` (a second, quick read): today's Completed Work and burned SP for the header. */
+  async function runToday(): Promise<void> {
+    const r = await runner(['today', '--json'], orca)
+    let next: Today
+    try {
+      if (r.code !== 0) throw new Error(result(r).message)
+      next = { ...(JSON.parse(r.out) as Omit<Today, 'at' | 'error'>), at: Date.now(), error: null }
+    } catch (e) {
+      const prev = (await orca.storage.get(TODAY_KEY)) as Today | null
+      next = { day: prev?.day ?? '', hours: prev?.hours ?? 0, sp: prev?.sp ?? 0, tasks: prev?.tasks ?? [], stories: prev?.stories ?? [],
+        at: prev?.at ?? 0, error: e instanceof Error ? e.message : String(e) }
+    }
+    await orca.storage.set(TODAY_KEY, next)
+  }
+
   async function updateStatus(items: Item[], error: string | null): Promise<void> {
     // Only the current sprint counts; work left in past sprints is moved by the engineer's agent.
     const work = items.filter((i) => (i.type === 'Task' || i.type === 'Bug') && (i.iterationState === 'current' || i.iterationState === undefined))
@@ -243,7 +258,10 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
       await orca.storage.set(CACHE_KEY, cache)
       await updateStatus(cache.items, cache.error)
-      if (!cache.error) void runChecks()
+      if (!cache.error) {
+        void runToday()
+        void runChecks()
+      }
       return cache.error ? { ok: false, message: cache.error } : { ok: true, message: `${cache.items.length} items` }
     })()
     try {
