@@ -13,7 +13,8 @@ the panel and status bar run plain code.
   - **By story:** new work grouped under its story.
 - **Start a task:** one press sets the task Active, creates a worktree on the policy branch
   (`feature/|bugfix/|hotfix/<name>`) and starts Claude Code or Codex. The agent gets a prompt with
-  the task, its parent story, `AB#<id>` and the `ado pr-create` command.
+  the task, its parent story, `AB#<id>`, the Agent guideline rules it must follow (English commits with the
+  allowed types, mandatory tests, AI review, Lighthouse for frontend) and the `ado pr-create` command.
 - **Resolve:** you type your confirmed hours (split with tasks that were Active at the same time),
   the build version and the Token the agents really spent. The plugin sets Resolved with
   `--from-engineer`, and `ado` rolls the Token up to the story, feature and epic. It never sets Closed.
@@ -31,7 +32,13 @@ the panel and status bar run plain code.
   (standard v0.6.0: Active tasks are unlimited). Press it to refresh.
 
 Every ADO read and write goes through the `ado` CLI (`cli/ado.py`), which enforces the team's work
-item policy (empire.wiki `Work item стандарт` v0.6.0). The plugin adds no rules of its own except the
+item policy (empire.wiki `Work item стандарт` v0.6.0, `Task үүсгэх & хугацаа` v2.0.0) and the Git/PR rules of the
+`Agent guideline` v0.2.0: `ado pr-create` refuses a PR title that is not English or uses a commit type outside
+`deps|docs|feat|fix|refactor|test`, needs an English description (what changed, why, what was checked where,
+Lighthouse scores, open points; `--desc -` reads stdin), links exactly one task and sets auto-complete right after
+creating the PR (squash merge, delete the source branch, transition work items). A draft PR gets it later with
+`ado pr-autocomplete <id>`; `ado pr show` says whether it is set. Story points follow `SP estimation baseline`
+v1.4.0 (the agent's count; the CLI only allows 0.5/1/2/3/5/8). The plugin adds no rules of its own except the
 branch check (wiki version control: `feature|bugfix|hotfix/<name>`, and bug, change, bugfix are not allowed as
 words in the name). The CLI ships inside the plugin and is written to `~/.ado-board/ado.py`; agents started
 from the board call that file.

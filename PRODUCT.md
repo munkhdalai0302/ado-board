@@ -16,7 +16,7 @@ chinggis-systems engineers who work Azure DevOps tasks and bugs with AI agents (
 
 ## Product Purpose
 
-Make the team's ADO work-item standard (empire.wiki `Work item стандарт` v0.6.0) the path of least resistance while costing no LLM tokens. The panel shows the engineer's own work, ordered by what matters, and turns "start" and "finish" into one guided step each. Success is that an engineer can see what is in progress, pick the next item and start an agent without opening ADO. The policy is followed because the tool does it, not because people remember it.
+Make the team's ADO work-item standard (empire.wiki `Work item стандарт` v0.6.0, `Task үүсгэх & хугацаа` v2.0.0, `SP estimation baseline` v1.4.0) and the Git/PR rules of the `Agent guideline` v0.2.0 the path of least resistance while costing no LLM tokens. The panel shows the engineer's own work, ordered by what matters, and turns "start" and "finish" into one guided step each. Success is that an engineer can see what is in progress, pick the next item and start an agent without opening ADO. The policy is followed because the tool does it, not because people remember it.
 
 ## Positioning
 
