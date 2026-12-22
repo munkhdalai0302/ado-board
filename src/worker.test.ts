@@ -189,6 +189,11 @@ test('start: Active first, then the worktree with the policy branch and an AB# p
   // A teammate has no `ado` shim: the prompt names the CLI file this plugin shipped.
   assert.match(p.prompt, /python -I ".+ado\.py" pr-create --repo frontend --source feature\/category-menu/)
   assert.ok(p.prompt.includes(main.BUNDLED_ADO), p.prompt)
+  // Agent guideline §10: English commits with the allowed types, an English PR description, auto-complete by pr-create.
+  assert.match(p.prompt, /Agent guideline/)
+  assert.match(p.prompt, /deps\|docs\|feat\|fix\|refactor\|test/)
+  assert.match(p.prompt, /--task 101 --desc -/)
+  assert.match(p.prompt, /auto-complete/)
   await worker.deactivate()
   main.__setRunner(null)
 })

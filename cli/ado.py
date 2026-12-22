@@ -6,7 +6,7 @@ and enforces the team's work item policy (skill `azure-devops-workitems`) on eve
 Auth: PAT in ORCA_AZURE_DEVOPS_TOKEN (ADO_MCP_AUTH_TOKEN, the MCP's name, also works). Stdlib only.
 
 Reads : my, wi, kids, find, wiql, comments, sprint, check, today, pr list, pr show
-Writes: create, set, link, comment, rollup, support, pr-create     (all take --dry-run)
+Writes: create, set, link, comment, rollup, support, pr-create, pr-autocomplete   (all take --dry-run)
 Run `ado <command> -h` for options. Exit codes: 0 ok, 1 ADO/API error, 2 refused by policy.
 """
 import argparse
@@ -50,6 +50,9 @@ KIDS = "System.LinkTypes.Hierarchy-Forward"
 CODING = ("Frontend кодчилол", "Backend кодчилол")
 # wiki version control: a branch name describes the content; these words are banned as whole words
 BRANCH_BAD = re.compile(r"(^|[-._])(bug|change|bugfix|засвар|өөрчлөлт|алдаа)([-._]|$)")
+# Agent guideline §2: comments, commits, PR titles and descriptions are in English
+CYRILLIC = re.compile(r"[\u0400-\u04FF]")
+COMMIT_TYPES = ("deps", "docs", "feat", "fix", "refactor", "test")  # Agent guideline §10, standard §6.3
 LINKS = {"parent": "System.LinkTypes.Hierarchy-Reverse", "related": "System.LinkTypes.Related",
          "predecessor": "System.LinkTypes.Dependency-Reverse", "successor": "System.LinkTypes.Dependency-Forward"}
 
@@ -146,7 +149,7 @@ def me():
     if not _ME:
         d = call("GET", f"https://vssps.dev.azure.com/{ORG}/_apis/connectionData")["authenticatedUser"]
         acct = (d.get("properties") or {}).get("Account", {}).get("$value")
-        _ME.update(name=d.get("providerDisplayName"), email=acct)
+        _ME.update(id=d.get("id"), name=d.get("providerDisplayName"), email=acct)
     return _ME
 
 
@@ -1242,7 +1245,8 @@ def cmd_pr(a):
         proj, rid = p["repository"]["project"]["name"], p["repository"]["id"]
         revs = [f"{text(r)}:{ {10: 'approved', 5: 'approved-w-sugg', 0: '-', -5: 'waiting', -10: 'rejected'}.get(r.get('vote'), r.get('vote')) }"
                 for r in p.get("reviewers", [])]
-        print(f"  merge {p.get('mergeStatus', '-')} | reviewers " + (", ".join(revs) or "-"))
+        print(f"  merge {p.get('mergeStatus', '-')} | reviewers " + (", ".join(revs) or "-")
+              + f" | auto-complete {'set' if p.get('autoCompleteSetBy') else 'NOT set'}")
         wis = call("GET", f"/{q(proj)}/_apis/git/repositories/{rid}/pullRequests/{a.id}/workitems?{API}").get("value", [])
         if wis:
             print("  work items " + " ".join("#" + w["id"] for w in wis))
@@ -1264,6 +1268,23 @@ def cmd_pr_create(a):
         raise Refused(f"branch '{br}' must be feature/|bugfix/|hotfix/<descriptive-name> (lowercase)")
     if BRANCH_BAD.search(br.split("/", 1)[1]):
         raise Refused("branch name must describe the content, without the words bug/change/bugfix/засвар/өөрчлөлт/алдаа")
+    # Agent guideline §2/§10: PR title and description in English; the description says what changed, why,
+    # what was checked where, Lighthouse scores (frontend) and open points.
+    desc = sys.stdin.buffer.read().decode("utf-8") if a.desc == "-" else (a.desc or "")
+    if CYRILLIC.search(a.title):
+        raise Refused("PR title must be in English (Agent guideline §2)")
+    ct = re.match(r"^([a-z]+)(\([^)]*\))?!?:", a.title)
+    if ct and ct.group(1) not in COMMIT_TYPES:
+        raise Refused(f"PR title type '{ct.group(1)}' is not allowed: use one of {'|'.join(COMMIT_TYPES)} (Agent guideline §10)")
+    if not desc.strip():
+        raise Refused("--desc is required: in English, what changed, why, what was checked where, "
+                      "Lighthouse before -> after for frontend pages, open points (Agent guideline §10). '-' reads stdin")
+    if len(desc) > 4000:
+        raise Refused(f"--desc is {len(desc)} characters; Azure DevOps allows 4000")
+    letters = [c for c in desc if c.isalpha()]
+    if letters and sum(1 for c in letters if CYRILLIC.match(c)) * 2 > len(letters):
+        raise Refused("PR description must be in English (Agent guideline §2); only quoted titles or slugs may stay Cyrillic")
+    check_secret("PR description", desc)
     it = get_items([a.task], ["System.WorkItemType", "System.State", "System.TeamProject", "System.Title"])
     if not it:
         raise ApiError(f"#{a.task} not found")
@@ -1286,13 +1307,46 @@ def cmd_pr_create(a):
     if not call("GET", f"/{q(project)}/_apis/git/repositories/{repo['id']}/refs?filter={q(target[len('refs/'):])}&{API}").get("value"):
         raise Refused(f"[{repo['name']}] has no branch {target.replace('refs/heads/', '')}: pass --target with the branch the PR goes to")
     body = {"sourceRefName": "refs/heads/" + br, "targetRefName": target,
-            "title": a.title, "description": a.desc or "", "isDraft": a.draft, "workItemRefs": [{"id": str(a.task)}]}
+            "title": a.title, "description": desc, "isDraft": a.draft, "workItemRefs": [{"id": str(a.task)}]}
     if a.dry_run:
-        print(f"dry-run ok PR [{repo['name']}] {br} -> {body['targetRefName'].replace('refs/heads/', '')} AB#{a.task} \"{a.title}\"")
+        auto = "auto-complete when it leaves draft" if a.draft else "auto-complete: squash, delete source branch, transition work items"
+        print(f"dry-run ok PR [{repo['name']}] {br} -> {body['targetRefName'].replace('refs/heads/', '')} AB#{a.task} \"{a.title}\" ({auto})")
         return
     p = call("POST", f"/{q(project)}/_apis/git/repositories/{repo['id']}/pullrequests?{API}", body)
-    url = f"{BASE}/{q(project)}/_git/{q(repo['name'])}/pullrequest/{p['pullRequestId']}"
-    print(f"ok PR !{p['pullRequestId']} AB#{a.task} {url}")
+    pid = p["pullRequestId"]
+    url = f"{BASE}/{q(project)}/_git/{q(repo['name'])}/pullrequest/{pid}"
+    print(f"ok PR !{pid} AB#{a.task} {url}")
+    if a.draft:
+        print(f"note: draft PR: when it is ready, run `ado pr-autocomplete {pid}` (Agent guideline §10)")
+        return
+    set_autocomplete(project, repo, pid)
+
+
+def set_autocomplete(project, repo, pid):
+    """Agent guideline §10: auto-complete right after creating the PR: squash merge, delete the source branch,
+    transition the work items. It merges only after the required reviewers approved; branch policies stay in force."""
+    body = {"autoCompleteSetBy": {"id": me()["id"]},
+            "completionOptions": {"mergeStrategy": "squash", "deleteSourceBranch": True, "transitionWorkItems": True}}
+    try:
+        call("PATCH", f"/{q(project)}/_apis/git/repositories/{repo['id']}/pullrequests/{pid}?{API}", body)
+    except ApiError as e:
+        raise ApiError(f"PR !{pid} was created, but auto-complete was not set ({e}): "
+                       f"run `ado pr-autocomplete {pid}` or set it in Azure DevOps")
+    print(f"ok auto-complete !{pid}: squash, delete source branch, transition work items")
+
+
+def cmd_pr_autocomplete(a):
+    pr = call("GET", f"/_apis/git/pullrequests/{a.id}?{API}")
+    repo = pr["repository"]
+    project = repo["project"]["name"]
+    if pr.get("status") != "active":
+        raise Refused(f"PR !{a.id} is {pr.get('status')}: auto-complete only on an active PR")
+    if pr.get("isDraft"):
+        raise Refused(f"PR !{a.id} is a draft: publish it first, then set auto-complete")
+    if a.dry_run:
+        print(f"dry-run ok auto-complete !{a.id} [{repo['name']}]: squash, delete source branch, transition work items")
+        return
+    set_autocomplete(project, repo, a.id)
 
 
 # ---------------------------------------------------------------- cli
@@ -1443,14 +1497,20 @@ def main():
     p.add_argument("--source", required=True, help="feature/<name> | bugfix/<name> | hotfix/<name>")
     p.add_argument("--target", help="default: dev (never the repo's default branch, which may be prod)")
     p.add_argument("--allow-main", action="store_true", help="allow main/master as the target: only when the user asked for it")
-    p.add_argument("--title", required=True)
+    p.add_argument("--title", required=True, help="in English")
     p.add_argument("--task", type=int, required=True)
-    p.add_argument("--desc")
+    p.add_argument("--desc", required=True, help="in English: what changed, why, what was checked where, "
+                   "Lighthouse before -> after (frontend), open points; '-' reads stdin")
     p.add_argument("--project", help="default: the task's project")
-    p.add_argument("--draft", action="store_true")
+    p.add_argument("--draft", action="store_true", help="no auto-complete until it is published (then pr-autocomplete)")
     p.add_argument("--allow-second-pr", action="store_true")
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(fn=cmd_pr_create)
+
+    p = sp.add_parser("pr-autocomplete", help="set auto-complete on a PR: squash, delete source branch, transition work items")
+    p.add_argument("id", type=int)
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(fn=cmd_pr_autocomplete)
 
     a = ap.parse_args()
     try:
